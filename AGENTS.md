@@ -30,8 +30,8 @@ http-server. TypeScript is the only build-time dependency (plus `@types/bun`).
 | `bun run big`       | Generate a large synthetic CSV in `tmp/big.csv` (1M rows)      |
 
 Before finishing any change run `bun run check`, `bun run test` and
-`bun run build`. For UI changes, also load `http://localhost:3000/?fetch=sample.csv`
-in a browser and verify hover, zoom, pan and dark mode. After changing
+`bun run build`. For UI changes, also load `http://localhost:3000/` in a
+browser, click **Sample data** and verify hover, zoom, pan and dark mode. After changing
 `scripts/generate-sample-data.ts` or `scripts/fixtures.ts`, run `bun run gen` /
 `bun run fixtures` — the tests assert the committed files match the generators.
 
@@ -43,7 +43,7 @@ in a browser and verify hover, zoom, pan and dark mode. After changing
 - `src/view.ts` — pure view math (unit-tested): `createView`, `zoomView`, `panView`, `buildNearestRowLookup`, `buildEnvelope`. Keep DOM/canvas code out of this file.
 - `src/chart.ts` — `ChartView`: single canvas with stacked panels, shared x-axis, bitmap cache, hover crosshair + tooltip, wheel zoom, drag pan, double-click reset; uses `src/view.ts`.
 - `src/dom.ts` — page element lookup, status line, metadata and constant chips.
-- `src/main.ts` — bootstrap: file picker, drag & drop, URL fetch (`?fetch=`), parse → validate → render pipeline.
+- `src/main.ts` — bootstrap: file picker, drag & drop, bundled same-origin sample loader, parse → validate → render pipeline.
 - `src/style.css` — all styles (CSS custom properties, light/dark via `prefers-color-scheme`).
 - `pages/index.html` — static page shell (loads `main.js` as an ES module and `main.css`).
 - `serve.ts` — Bun static server for `pages/` with `--watch` rebuild and `--no-build`.
@@ -74,6 +74,9 @@ in a browser and verify hover, zoom, pan and dark mode. After changing
   `pages/index.html` and `pages/sample.csv` are committed.
 - Do not use `innerHTML` with CSV-derived data (column titles) — build DOM with
   `textContent` / `createElement` to avoid injection.
+- Do not reintroduce remote/arbitrary URL fetching (`?fetch=`, URL input) and do
+  not weaken the CSP in `pages/index.html`: only local files and the same-origin
+  `sample.csv` are loaded (keeps `connect-src 'self'` and `default-src 'none'`).
 - Keep comments short and reserved for non-obvious intent (e.g. the decimation
   and boundary-clamping logic in `src/chart.ts`).
 
@@ -110,7 +113,7 @@ in a browser and verify hover, zoom, pan and dark mode. After changing
 - `bun run check` — no TypeScript errors.
 - `bun run test` — parser/dataset tests pass.
 - `bun run build` — `pages/main.js` and `pages/main.css` emitted.
-- `bun run dev` + `?fetch=sample.csv`: hover tooltip shows domain value and all
+- `bun run dev` + **Sample data** button: hover tooltip shows domain value and all
   series values, crosshair + dots align, scroll zoom / drag pan / double-click
   reset work, dark mode and narrow viewport look correct.
 - Test edge cases when touching parsing/rendering: constant columns, empty

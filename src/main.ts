@@ -81,11 +81,12 @@ const loadFile = async (file: File): Promise<void> => {
   }
 };
 
-const loadUrl = async (url: string): Promise<void> => {
+// Same-origin only: loads the bundled sample.csv shipped next to this page.
+const loadSample = async (): Promise<void> => {
   const id = ++requestId;
-  setStatus(`Fetching ${url}…`);
+  setStatus('Loading sample.csv…');
   try {
-    const response = await fetch(url);
+    const response = await fetch('sample.csv');
     if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
     const text = await response.text();
     if (id !== requestId) return;
@@ -94,7 +95,7 @@ const loadUrl = async (url: string): Promise<void> => {
     await loadText(text, bytes, id);
   } catch (error) {
     if (id !== requestId) return;
-    setStatus(`Fetch failed: ${errorMessage(error)}`, 'error');
+    setStatus(`Could not load sample data: ${errorMessage(error)}`, 'error');
   }
 };
 
@@ -106,10 +107,8 @@ elements.fileInput.addEventListener('change', () => {
   });
 });
 
-elements.fetchForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const url = elements.fetchInput.value.trim();
-  if (url) void loadUrl(url);
+elements.sampleButton.addEventListener('click', () => {
+  void loadSample();
 });
 
 const hasFiles = (event: DragEvent): boolean =>
@@ -132,9 +131,3 @@ document.addEventListener('drop', (event) => {
   const file = event.dataTransfer?.files?.[0];
   if (file) void loadFile(file);
 });
-
-const fetchUrl = new URLSearchParams(window.location.search).get('fetch');
-if (fetchUrl) {
-  elements.fetchInput.value = fetchUrl;
-  void loadUrl(fetchUrl);
-}

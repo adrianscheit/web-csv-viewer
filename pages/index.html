@@ -5,6 +5,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Browser-based viewer for large numeric CSV files" />
+    <meta name="referrer" content="no-referrer" />
+    <!-- Defense in depth: no remote loads, no inline scripts/styles, no forms, no framing of our own.
+         Note: frame-ancestors, X-Frame-Options, X-Content-Type-Options, Permissions-Policy and COOP
+         can only be set as HTTP response headers and are ignored in <meta>; see README "Security". -->
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'" />
     <link rel="icon" href="data:;base64,iVBORw0KGgo=" />
     <title>CSV Viewer</title>
     <link rel="stylesheet" href="main.css" />
@@ -21,14 +27,10 @@
             Open CSV
             <input id="file" type="file" accept=".csv,text/csv" />
         </label>
-        <form id="fetch" class="fetch-form">
-            <input type="url" name="fetch" placeholder="https://example.com/data.csv" required aria-label="CSV URL" />
-            <button type="submit">Load URL</button>
-        </form>
-        <a class="button" href="?fetch=sample.csv">Sample data</a>
+        <button id="sample" type="button">Sample data</button>
     </section>
 
-    <p id="status" role="status" aria-live="polite" data-kind="info">Choose a CSV file, fetch a URL, or drop a file anywhere on this page.</p>
+    <p id="status" role="status" aria-live="polite" data-kind="info">Choose a CSV file, load the sample, or drop a file anywhere on this page.</p>
 
     <section id="meta" hidden></section>
 
@@ -37,7 +39,7 @@
     <footer>
         <p>Format: comma-separated numeric data, first row is the header, dot as decimal separator, UTF-8/ASCII.
             Runs entirely in your browser — no cookies, no uploads, no tracking.</p>
-        <p><a href="https://github.com/adrianscheit/web-csv-viewer">Source code</a></p>
+        <p><a href="https://github.com/adrianscheit/web-csv-viewer" rel="noopener noreferrer">Source code</a></p>
     </footer>
 
     <script type="module" src="main.js"></script>

@@ -3,8 +3,7 @@ import { formatBytes, formatNumber } from './util';
 
 interface PageElements {
   fileInput: HTMLInputElement;
-  fetchForm: HTMLFormElement;
-  fetchInput: HTMLInputElement;
+  sampleButton: HTMLButtonElement;
   status: HTMLElement;
   meta: HTMLElement;
   chart: HTMLElement;
@@ -18,8 +17,7 @@ const requireElement = <T extends Element>(selector: string): T => {
 
 export const elements: PageElements = {
   fileInput: requireElement<HTMLInputElement>('#file'),
-  fetchForm: requireElement<HTMLFormElement>('#fetch'),
-  fetchInput: requireElement<HTMLInputElement>('#fetch input[name="fetch"]'),
+  sampleButton: requireElement<HTMLButtonElement>('#sample'),
   status: requireElement<HTMLElement>('#status'),
   meta: requireElement<HTMLElement>('#meta'),
   chart: requireElement<HTMLElement>('#chart'),

@@ -8,8 +8,10 @@ no tracking.
 
 ## Features
 
-- **Sources:** open a local file, drag & drop it anywhere on the page, fetch a
-  URL, or use `?fetch=<url>` (e.g. [`?fetch=sample.csv`](https://adrianscheit.github.io/web-csv-viewer/?fetch=sample.csv)).
+- **Sources:** open a local file, drag & drop it anywhere on the page, or load
+  the bundled `sample.csv` with the **Sample data** button. No remote/arbitrary
+  URL fetching: everything is either a local file you pick or the same-origin
+  sample shipped with the page.
 - **One canvas, stacked panels:** a normalized summary panel plus one panel per
   varying column, all sharing one x-axis.
 - **Hover inspection:** move the pointer over the chart to see a crosshair and
@@ -96,7 +98,7 @@ src/util.ts      number/byte formatting, nice axis ticks
 src/view.ts      pure view math: zoom/pan clamping, hover lookup, min/max envelope
 src/chart.ts     single-canvas chart, zoom/pan, hover overlay and tooltip
 src/dom.ts       page element access, status line, metadata and constant chips
-src/main.ts      wiring: file input, drag & drop, URL fetch, loading pipeline
+src/main.ts      wiring: file input, drag & drop, sample loader, loading pipeline
 src/style.css    minimal light/dark styles
 serve.ts         Bun dev static server with optional rebuild watcher
 scripts/         helper scripts: sample/synthetic/big data, fixtures, benchmark
@@ -118,6 +120,27 @@ fixtures/        generated edge-case CSV files for manual checks and tests
   tick labels still need 2D canvas or a font atlas), context-loss handling and
   buffer management, while 2D canvas is already GPU-accelerated and the heavy
   path is cached. It is not worth the complexity for this workload.
+
+## Security
+
+- **No remote data fetching.** The app only reads local files you pick/drop and
+  the bundled, same-origin `sample.csv`. The former `?fetch=<url>` query
+  parameter (which silently fetched an arbitrary, link-controlled URL on page
+  load) and the "Load URL" form were removed: a crafted link could make the
+  browser send requests to arbitrary hosts (intranet probing, CORS reads,
+  client-side DoS), and arbitrary remote loads ruled out a strict CSP.
+- **Meta security headers** in `pages/index.html`: a strict
+  `Content-Security-Policy` (`default-src 'none'`, same-origin scripts/styles
+  and `connect-src`, `base-uri 'none'`, `form-action 'none'`,
+  `require-trusted-types-for 'script'`) and `referrer` set to `no-referrer`.
+- **DOM safety:** CSV-derived text (titles, tooltips, status) is written with
+  `textContent` / `createElement` / canvas only — never `innerHTML`, `eval` or
+  inline scripts/styles.
+- **Limitation:** GitHub Pages serves static files without custom response
+  headers, so header-only protections — `frame-ancestors` / `X-Frame-Options`
+  (clickjacking), `X-Content-Type-Options: nosniff`, `Permissions-Policy`, COOP
+  — cannot be delivered and are ignored in `<meta>`. If you self-host, add them
+  at the server.
 
 ## Limitations
 

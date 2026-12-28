@@ -75,21 +75,8 @@ footer p {
     margin-top: 1rem;
 }
 
-.fetch-form {
-    display: flex;
-    flex: 1 1 18rem;
-    gap: 0.5rem;
-    min-width: 0;
-}
-
-.fetch-form input {
-    flex: 1;
-    min-width: 0;
-}
-
 .button,
-button,
-.fetch-form input {
+button {
     font: inherit;
     color: var(--fg);
     background: var(--bg);
@@ -112,7 +99,6 @@ button:hover,
 }
 
 button:focus-visible,
-.fetch-form input:focus-visible,
 .button:focus-within {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
