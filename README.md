@@ -50,14 +50,38 @@ bun install
 bun run dev      # builds, serves pages/ at http://localhost:3000, rebuilds on src/ changes
 ```
 
-| Script          | What it does                                                        |
-| --------------- | ------------------------------------------------------------------- |
-| `bun run dev`   | Dev build + static server on port 3000 (`PORT=…` to change) + watch |
-| `bun run build` | Minified production bundle into `pages/` (`main.js`, `main.css`)    |
-| `bun run serve` | Serve the already built `pages/` directory without rebuilding       |
-| `bun run check` | TypeScript type check (`tsc --noEmit`)                              |
-| `bun run test`  | Unit tests for the CSV parser and dataset (`bun test`)              |
-| `bun run gen`   | Regenerate `pages/sample.csv` (sin/cos sample, 4000 rows)           |
+| Script             | What it does                                                        |
+| ------------------ | ------------------------------------------------------------------- |
+| `bun run dev`      | Dev build + static server on port 3000 (`PORT=…` to change) + watch |
+| `bun run build`    | Minified production bundle into `pages/` (`main.js`, `main.css`)    |
+| `bun run serve`    | Serve the already built `pages/` directory without rebuilding       |
+| `bun run check`    | TypeScript type check (`tsc --noEmit`)                              |
+| `bun run test`     | Unit tests (`bun test`)                                             |
+| `bun run gen`      | Regenerate `pages/sample.csv` (sin/cos sample, 4000 rows)           |
+| `bun run fixtures` | Regenerate edge-case CSV files in `fixtures/`                       |
+| `bun run bench`    | Benchmark parser + stats on synthetic data (10k / 100k / 1M rows)   |
+| `bun run big`      | Generate a large synthetic CSV in `tmp/big.csv` (1M rows, ~70 MB)   |
+
+`bun scripts/big-data.ts [rows] [output]` accepts a custom row count and output
+path, e.g. `bun scripts/big-data.ts 250000 tmp/medium.csv`. The generated
+`fixtures/*.csv` files (constant columns, empty columns, missing values,
+non-monotonic/flat domains, CRLF+BOM, many columns, invalid single column) are
+handy for manual checks via the file picker and are kept in sync with the
+generator by the test suite.
+
+### Tests
+
+`bun run test` covers the dependency-free logic without needing a browser:
+
+- `src/csv.test.ts` — parser edge cases plus a randomized comparison against a
+  naive reference parser (line endings, BOM, quotes, missing fields, …).
+- `src/dataset.test.ts` — column statistics, constant/empty/plottable
+  classification, palette cycling.
+- `src/util.test.ts` — number/byte formatting and nice axis ticks.
+- `src/view.test.ts` — pure view math extracted for testing: zoom/pan clamping,
+  hover lookup table and the dense-data min/max envelope.
+- `scripts/*.test.ts` — synthetic data generator, sample generator (also checks
+  `pages/sample.csv` is current) and fixtures.
 
 Deployment is automatic: pushes to `main` run
 `.github/workflows/pipeline.yml`, which typechecks, tests, builds and publishes
@@ -69,11 +93,14 @@ Deployment is automatic: pushes to `main` run
 src/csv.ts       fast CSV parser → column-major Float64Array
 src/dataset.ts   Column / Dataset models and statistics
 src/util.ts      number/byte formatting, nice axis ticks
+src/view.ts      pure view math: zoom/pan clamping, hover lookup, min/max envelope
 src/chart.ts     single-canvas chart, zoom/pan, hover overlay and tooltip
 src/dom.ts       page element access, status line, metadata and constant chips
 src/main.ts      wiring: file input, drag & drop, URL fetch, loading pipeline
 src/style.css    minimal light/dark styles
 serve.ts         Bun dev static server with optional rebuild watcher
+scripts/         helper scripts: sample/synthetic/big data, fixtures, benchmark
+fixtures/        generated edge-case CSV files for manual checks and tests
 ```
 
 ### Why one canvas and not WebGL2?

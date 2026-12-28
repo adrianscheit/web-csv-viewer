@@ -1,5 +1,13 @@
 import type { Column, Dataset } from './dataset';
 import { clamp, formatNumber, niceTicks } from './util';
+import {
+  buildEnvelope,
+  buildNearestRowLookup,
+  createView,
+  panView,
+  zoomView,
+  type ValueRange,
+} from './view';
 
 interface Panel {
   title: string;
@@ -21,8 +29,7 @@ interface PointerPosition {
 interface DragState {
   pointerId: number;
   startX: number;
-  startViewMin: number;
-  startViewMax: number;
+  startView: ValueRange;
 }
 
 const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -33,7 +40,6 @@ const HEADER_HEIGHT = 20;
 const BOTTOM_PADDING = 6;
 const AXIS_HEIGHT = 26;
 const MAX_BACKING_HEIGHT = 16000;
-const MIN_ZOOM_FRACTION = 1e-5;
 
 const readTheme = (): Theme => {
   const styles = getComputedStyle(document.documentElement);
@@ -98,10 +104,8 @@ export class ChartView {
   private panelHeight = PANEL_HEIGHT_MAX;
   private bucketCount = 0;
 
-  private viewMin = 0;
-  private viewMax = 1;
-  private domainMin = 0;
-  private domainMax = 1;
+  private view: ValueRange = { min: 0, max: 1 };
+  private domain: ValueRange = { min: 0, max: 1 };
 
   private nearestRow = new Int32Array(0);
   private bestDistance = new Float64Array(0);
@@ -158,8 +162,7 @@ export class ChartView {
     this.dataset = dataset;
     this.panels = buildPanels(dataset);
     this.legendColumns = dataset.plottable;
-    this.domainMin = dataset.domain.stats.min;
-    this.domainMax = dataset.domain.stats.max;
+    this.domain = { min: dataset.domain.stats.min, max: dataset.domain.stats.max };
     this.resetView();
     this.hoverRow = -1;
     this.pointer = null;
@@ -190,25 +193,19 @@ export class ChartView {
   }
 
   private resetView(): void {
-    if (this.domainMax > this.domainMin) {
-      this.viewMin = this.domainMin;
-      this.viewMax = this.domainMax;
-    } else {
-      this.viewMin = this.domainMin - 0.5;
-      this.viewMax = this.domainMin + 0.5;
-    }
+    this.view = createView(this.domain.min, this.domain.max);
   }
 
   private canZoom(): boolean {
     return (
       this.dataset !== null &&
-      Number.isFinite(this.domainMin) &&
-      this.domainMax > this.domainMin
+      Number.isFinite(this.domain.min) &&
+      this.domain.max > this.domain.min
     );
   }
 
   private mapX(value: number): number {
-    return ((value - this.viewMin) / (this.viewMax - this.viewMin)) * this.width;
+    return ((value - this.view.min) / (this.view.max - this.view.min)) * this.width;
   }
 
   private ensureScratch(size: number): void {
@@ -273,7 +270,7 @@ export class ChartView {
     context.fillRect(0, 0, width, height);
 
     this.buildLookup(dataset);
-    const ticks = niceTicks(this.viewMin, this.viewMax, Math.max(2, Math.round(width / 90)));
+    const ticks = niceTicks(this.view.min, this.view.max, Math.max(2, Math.round(width / 90)));
     const panelsBottom = panelCount * panelHeight;
     this.drawGrid(context, ticks, panelsBottom);
     for (let index = 0; index < panelCount; index++) {
@@ -297,28 +294,16 @@ export class ChartView {
   }
 
   private buildLookup(dataset: Dataset): void {
-    const buckets = this.bucketCount;
-    const nearest = this.nearestRow;
-    const best = this.bestDistance;
-    nearest.fill(-1, 0, buckets);
-    best.fill(Number.POSITIVE_INFINITY, 0, buckets);
-    const values = dataset.domain.values;
-    const rowCount = dataset.rowCount;
-    const scaleX = this.width / (this.viewMax - this.viewMin);
-    const viewMin = this.viewMin;
-    const width = this.width;
-    for (let row = 0; row < rowCount; row++) {
-      const value = values[row];
-      if (!Number.isFinite(value)) continue;
-      const x = (value - viewMin) * scaleX;
-      if (x < 0 || x > width) continue;
-      const bucket = x >= width ? buckets - 1 : x | 0;
-      const distance = Math.abs(x - (bucket + 0.5));
-      if (distance < best[bucket]) {
-        best[bucket] = distance;
-        nearest[bucket] = row;
-      }
-    }
+    buildNearestRowLookup(
+      dataset.domain.values,
+      dataset.rowCount,
+      this.view.min,
+      this.view.max,
+      this.width,
+      this.bucketCount,
+      this.nearestRow,
+      this.bestDistance,
+    );
   }
 
   private drawGrid(
@@ -326,12 +311,12 @@ export class ChartView {
     ticks: number[],
     panelsBottom: number,
   ): void {
-    const scaleX = this.width / (this.viewMax - this.viewMin);
+    const scaleX = this.width / (this.view.max - this.view.min);
     context.strokeStyle = this.theme.line;
     context.lineWidth = 1;
     context.beginPath();
     for (const tick of ticks) {
-      const x = Math.round((tick - this.viewMin) * scaleX) + 0.5;
+      const x = Math.round((tick - this.view.min) * scaleX) + 0.5;
       if (x < 0 || x > this.width) continue;
       context.moveTo(x, 0);
       context.lineTo(x, panelsBottom);
@@ -411,8 +396,8 @@ export class ChartView {
     const rowCount = dataset.rowCount;
     const { min, max } = column.stats;
     const amplitude = max - min || 1;
-    const scaleX = this.width / (this.viewMax - this.viewMin);
-    const viewMin = this.viewMin;
+    const scaleX = this.width / (this.view.max - this.view.min);
+    const viewMin = this.view.min;
     const width = this.width;
     const bottom = plotTop + plotHeight;
     const project = (value: number): number => bottom - ((value - min) / amplitude) * plotHeight;
@@ -428,19 +413,18 @@ export class ChartView {
       const buckets = this.bucketCount;
       const minY = this.bucketMinY;
       const maxY = this.bucketMaxY;
-      minY.fill(Number.POSITIVE_INFINITY, 0, buckets);
-      maxY.fill(Number.NEGATIVE_INFINITY, 0, buckets);
-      for (let row = 0; row < rowCount; row++) {
-        const domainValue = domainValues[row];
-        const value = values[row];
-        if (!Number.isFinite(domainValue) || !Number.isFinite(value)) continue;
-        const x = (domainValue - viewMin) * scaleX;
-        if (x < 0 || x > width) continue;
-        const bucket = x >= width ? buckets - 1 : x | 0;
-        const y = project(value);
-        if (y < minY[bucket]) minY[bucket] = y;
-        if (y > maxY[bucket]) maxY[bucket] = y;
-      }
+      buildEnvelope(
+        domainValues,
+        values,
+        rowCount,
+        viewMin,
+        scaleX,
+        width,
+        buckets,
+        project,
+        minY,
+        maxY,
+      );
       for (let bucket = 0; bucket < buckets; bucket++) {
         const topY = minY[bucket];
         if (topY === Number.POSITIVE_INFINITY) continue;
@@ -486,7 +470,7 @@ export class ChartView {
     height: number,
   ): void {
     const theme = this.theme;
-    const scaleX = this.width / (this.viewMax - this.viewMin);
+    const scaleX = this.width / (this.view.max - this.view.min);
     const baseline = Math.round(panelsBottom) + 0.5;
     context.strokeStyle = theme.line;
     context.lineWidth = 1;
@@ -501,7 +485,7 @@ export class ChartView {
     context.textBaseline = 'middle';
     const labelY = panelsBottom + (height - panelsBottom) / 2 + 1;
     for (const tick of ticks) {
-      const x = (tick - this.viewMin) * scaleX;
+      const x = (tick - this.view.min) * scaleX;
       if (x < 0 || x > this.width) continue;
       const label = formatNumber(tick);
       const half = context.measureText(label).width / 2;
@@ -547,8 +531,7 @@ export class ChartView {
     this.drag = {
       pointerId: event.pointerId,
       startX: event.clientX,
-      startViewMin: this.viewMin,
-      startViewMax: this.viewMax,
+      startView: { ...this.view },
     };
     this.pointer = point;
     this.canvas.setPointerCapture(event.pointerId);
@@ -572,46 +555,24 @@ export class ChartView {
   private updateDrag(clientX: number): void {
     const drag = this.drag;
     if (!drag) return;
-    const range = drag.startViewMax - drag.startViewMin;
-    const shift = (-(clientX - drag.startX) / Math.max(1, this.width)) * range;
-    const min = clamp(drag.startViewMin + shift, this.domainMin, this.domainMax - range);
-    const max = min + range;
-    if (min === this.viewMin && max === this.viewMax) return;
-    this.viewMin = min;
-    this.viewMax = max;
+    const next = panView(drag.startView, this.domain, clientX - drag.startX, this.width);
+    if (next.min === this.view.min && next.max === this.view.max) return;
+    this.view = next;
     this.scheduleRender();
   }
 
   private onWheel(event: WheelEvent): void {
     if (!this.canZoom()) return;
     event.preventDefault();
-    const domainRange = this.domainMax - this.domainMin;
-    const range = this.viewMax - this.viewMin;
     const delta =
       event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * 100 : event.deltaY;
-    const minRange = domainRange * MIN_ZOOM_FRACTION;
-    const nextRange = clamp(range * Math.exp(delta * 0.0015), minRange, domainRange);
-    if (nextRange === range) return;
     const point = this.canvasPoint(event);
-    if (nextRange >= domainRange) {
-      this.viewMin = this.domainMin;
-      this.viewMax = this.domainMax;
-    } else {
-      const anchor = this.viewMin + (clamp(point.x, 0, this.width) / Math.max(1, this.width)) * range;
-      const ratio = (anchor - this.viewMin) / range;
-      let min = anchor - ratio * nextRange;
-      let max = min + nextRange;
-      if (min < this.domainMin) {
-        min = this.domainMin;
-        max = min + nextRange;
-      }
-      if (max > this.domainMax) {
-        max = this.domainMax;
-        min = max - nextRange;
-      }
-      this.viewMin = min;
-      this.viewMax = max;
-    }
+    const range = this.view.max - this.view.min;
+    const anchor =
+      this.view.min + (clamp(point.x, 0, this.width) / Math.max(1, this.width)) * range;
+    const next = zoomView(this.view, this.domain, anchor, Math.exp(delta * 0.0015));
+    if (next === this.view) return;
+    this.view = next;
     this.pointer = point;
     this.scheduleRender();
   }

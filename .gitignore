@@ -1,4 +1,5 @@
 /node_modules
+/tmp
 /pages/main.js
 /pages/main.js.map
 /pages/main.css

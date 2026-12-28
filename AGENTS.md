@@ -16,33 +16,44 @@ http-server. TypeScript is the only build-time dependency (plus `@types/bun`).
 
 ## Commands
 
-| Command         | Purpose                                                        |
-| --------------- | -------------------------------------------------------------- |
-| `bun install`   | Install dev dependencies (`typescript`, `@types/bun`)          |
-| `bun run dev`   | Build + serve `pages/` on `http://localhost:3000`, rebuild on `src/` changes |
-| `bun run build` | Production build (`bun build src/main.ts --outdir pages --minify`) |
-| `bun run serve` | Serve `pages/` without rebuilding (`--no-build`)               |
-| `bun run check` | TypeScript check with `tsc --noEmit`                           |
-| `bun run test`  | Unit tests (`bun test`)                                        |
-| `bun run gen`   | Regenerate `pages/sample.csv`                                  |
+| Command             | Purpose                                                        |
+| ------------------- | -------------------------------------------------------------- |
+| `bun install`       | Install dev dependencies (`typescript`, `@types/bun`)          |
+| `bun run dev`       | Build + serve `pages/` on `http://localhost:3000`, rebuild on `src/` changes |
+| `bun run build`     | Production build (`bun build src/main.ts --outdir pages --minify`) |
+| `bun run serve`     | Serve `pages/` without rebuilding (`--no-build`)               |
+| `bun run check`     | TypeScript check with `tsc --noEmit`                           |
+| `bun run test`      | Unit tests (`bun test`)                                        |
+| `bun run gen`       | Regenerate `pages/sample.csv`                                  |
+| `bun run fixtures`  | Regenerate edge-case CSV files in `fixtures/`                  |
+| `bun run bench`     | Parser/stats benchmark on synthetic data (10k/100k/1M rows)    |
+| `bun run big`       | Generate a large synthetic CSV in `tmp/big.csv` (1M rows)      |
 
 Before finishing any change run `bun run check`, `bun run test` and
 `bun run build`. For UI changes, also load `http://localhost:3000/?fetch=sample.csv`
-in a browser and verify hover, zoom, pan and dark mode.
+in a browser and verify hover, zoom, pan and dark mode. After changing
+`scripts/generate-sample-data.ts` or `scripts/fixtures.ts`, run `bun run gen` /
+`bun run fixtures` — the tests assert the committed files match the generators.
 
 ## Repository layout
 
 - `src/csv.ts` — parser: `parseCsv(text)` → `{ titles, columns: Float64Array[], rowCount }`.
 - `src/dataset.ts` — `Column` / `Dataset` models, stats (min/max/sum/count), palette, classification into `plottable` / `constants` / `empty`.
 - `src/util.ts` — `formatNumber`, `formatBytes`, `niceTicks`, `clamp`, `nextFrame`.
-- `src/chart.ts` — `ChartView`: single canvas with stacked panels, shared x-axis, bitmap cache, hover crosshair + tooltip, wheel zoom, drag pan, double-click reset.
+- `src/view.ts` — pure view math (unit-tested): `createView`, `zoomView`, `panView`, `buildNearestRowLookup`, `buildEnvelope`. Keep DOM/canvas code out of this file.
+- `src/chart.ts` — `ChartView`: single canvas with stacked panels, shared x-axis, bitmap cache, hover crosshair + tooltip, wheel zoom, drag pan, double-click reset; uses `src/view.ts`.
 - `src/dom.ts` — page element lookup, status line, metadata and constant chips.
 - `src/main.ts` — bootstrap: file picker, drag & drop, URL fetch (`?fetch=`), parse → validate → render pipeline.
 - `src/style.css` — all styles (CSS custom properties, light/dark via `prefers-color-scheme`).
 - `pages/index.html` — static page shell (loads `main.js` as an ES module and `main.css`).
 - `serve.ts` — Bun static server for `pages/` with `--watch` rebuild and `--no-build`.
-- `generate-sample-data.ts` — prints the sin/cos sample CSV.
-- `src/csv.test.ts` — Bun tests for parser and dataset classification.
+- `scripts/generate-sample-data.ts` — `generateSampleCsv()`, prints the sin/cos sample CSV when run.
+- `scripts/synthetic.ts` — deterministic synthetic data (`syntheticRows`, `createSyntheticCsv`) for bench/big-data/tests.
+- `scripts/fixtures.ts` — defines and writes the edge-case CSV files in `fixtures/`.
+- `scripts/big-data.ts` — writes a large synthetic CSV (default `tmp/big.csv`, 1M rows) via a `FileSink`.
+- `scripts/bench.ts` — parse + stats benchmark table.
+- `fixtures/` — generated edge-case CSVs (committed; tests assert they match `scripts/fixtures.ts`).
+- Tests live next to their code (`src/*.test.ts`, `scripts/*.test.ts`).
 - `.github/workflows/pipeline.yml` — Bun setup, typecheck, test, build, deploy to Pages.
 
 ## Conventions
@@ -52,6 +63,8 @@ in a browser and verify hover, zoom, pan and dark mode.
 - 2-space indentation, double quotes, semicolons, explicit return types on
   exported functions and class methods.
 - Browser code targets `ES2022` + DOM; never import Node built-ins in `src/`.
+- `scripts/*` run directly under Bun and may use Bun/Node APIs (`Bun.build`,
+  `Bun.file`, `node:fs`, …); keep reusable logic exported so it can be tested.
 - No runtime dependencies. Ask before adding any library; prefer small local
   helpers. Dev dependencies stay limited to TypeScript and Bun types unless
   there is a strong reason.
@@ -103,4 +116,8 @@ in a browser and verify hover, zoom, pan and dark mode.
 - Test edge cases when touching parsing/rendering: constant columns, empty
   columns, missing values (gaps), BOM/CRLF, single-column error, flat domain,
   non-monotonic domain, and a large file (e.g. 200k rows) for envelope mode.
+  `fixtures/` contains ready-made files for most of these; `bun run big` writes
+  a large one to `tmp/big.csv`.
+- Add unit tests for new pure logic (parser, dataset, formatting, view math).
+  The suites must not require a browser or network access.
 

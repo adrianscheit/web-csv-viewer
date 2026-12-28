@@ -10,7 +10,10 @@
     "serve": "bun serve.ts --no-build",
     "check": "tsc --noEmit",
     "test": "bun test",
-    "gen": "bun generate-sample-data.ts > pages/sample.csv"
+    "gen": "bun scripts/generate-sample-data.ts > pages/sample.csv",
+    "fixtures": "bun scripts/fixtures.ts",
+    "bench": "bun scripts/bench.ts",
+    "big": "bun scripts/big-data.ts"
   },
   "repository": {
     "type": "git",

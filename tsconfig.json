@@ -17,5 +17,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "serve.ts", "generate-sample-data.ts"]
+  "include": ["src", "scripts", "serve.ts"]
 }
