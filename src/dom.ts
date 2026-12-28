@@ -1,41 +1,79 @@
-import { Canvas } from "./canvas";
-import { Column } from "./column";
+import type { Dataset } from './dataset';
+import { formatBytes, formatNumber } from './util';
 
-export class Dom {
-    private static readonly statusText: Text = document.getElementById('status')!.appendChild(document.createTextNode(''));
-    private static readonly results: HTMLElement = document.getElementById('results')!;
-
-    static setStatus = async (v: string) => {
-        console.log(v);
-        this.statusText.nodeValue = v;
-        await new Promise<void>((resolve) => setTimeout(resolve, 10));
-    };
-
-    static addFile = (fileContentLength: number): void => {
-        this.results
-            .appendChild(document.createElement('h2'))
-            .appendChild(document.createTextNode(`File loaded at ${new Date().toLocaleTimeString()} with ${fileContentLength} characters`));
-    };
-
-    static addConstant = (column: Column): void => {
-        this.results
-            .appendChild(document.createElement('li'))
-            .appendChild(document.createTextNode(`${column.title} = ${column.avg()} (${column.quantity} times) ${new Date().toISOString()}`));
-    };
-
-    static addDiagram = (domain: Column, column: Column, data: number[][]): void => {
-        const canvas = new Canvas(`${column.title}(${domain.title}) ${new Date().toISOString()} min=${column.min}, max=${column.max}, avg=${column.avg()}, color=${column.color}`);
-        this.results.appendChild(canvas.element);
-        canvas.drawXAxis(column);
-        canvas.drawColumn(data, domain, column);
-    };
-
-    static addSummaryDiagram = (domain: Column, columns: Column[], data: number[][]): void => {
-        const canvas = new Canvas(`SUMMARY(${domain.title}) ${new Date().toISOString()}`);
-        this.results.appendChild(canvas.element);
-
-        for (const column of columns) {
-            canvas.drawColumn(data, domain, column);
-        }
-    };
+interface PageElements {
+  fileInput: HTMLInputElement;
+  fetchForm: HTMLFormElement;
+  fetchInput: HTMLInputElement;
+  status: HTMLElement;
+  meta: HTMLElement;
+  chart: HTMLElement;
 }
+
+const requireElement = <T extends Element>(selector: string): T => {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`Missing page element: ${selector}`);
+  return element;
+};
+
+export const elements: PageElements = {
+  fileInput: requireElement<HTMLInputElement>('#file'),
+  fetchForm: requireElement<HTMLFormElement>('#fetch'),
+  fetchInput: requireElement<HTMLInputElement>('#fetch input[name="fetch"]'),
+  status: requireElement<HTMLElement>('#status'),
+  meta: requireElement<HTMLElement>('#meta'),
+  chart: requireElement<HTMLElement>('#chart'),
+};
+
+export type StatusKind = 'info' | 'error' | 'done';
+
+export const setStatus = (message: string, kind: StatusKind = 'info'): void => {
+  elements.status.textContent = message;
+  elements.status.dataset.kind = kind;
+};
+
+const chip = (color: string, text: string): HTMLLIElement => {
+  const item = document.createElement('li');
+  const swatch = document.createElement('i');
+  swatch.style.background = color;
+  item.append(swatch, document.createTextNode(text));
+  return item;
+};
+
+export const showMeta = (dataset: Dataset, bytes: number, elapsedMs: number): void => {
+  const meta = elements.meta;
+  meta.textContent = '';
+  meta.hidden = false;
+
+  const info = document.createElement('p');
+  info.className = 'meta-info';
+  info.textContent = [
+    `${dataset.rowCount.toLocaleString()} rows`,
+    `${dataset.columns.length} columns`,
+    formatBytes(bytes),
+    `parsed in ${Math.round(elapsedMs)} ms`,
+    `domain: ${dataset.domain.title}`,
+  ].join(' · ');
+  meta.appendChild(info);
+
+  if (dataset.constants.length === 0 && dataset.empty.length === 0) return;
+  const list = document.createElement('ul');
+  list.className = 'meta-list';
+  for (const column of dataset.constants) {
+    list.appendChild(
+      chip(
+        column.color,
+        `${column.title} = ${formatNumber(column.stats.min)} (constant, ${column.stats.count.toLocaleString()} values)`,
+      ),
+    );
+  }
+  for (const column of dataset.empty) {
+    list.appendChild(chip(column.color, `${column.title}: no numeric data`));
+  }
+  meta.appendChild(list);
+};
+
+export const clearMeta = (): void => {
+  elements.meta.textContent = '';
+  elements.meta.hidden = true;
+};

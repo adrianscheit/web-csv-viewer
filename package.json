@@ -1,13 +1,16 @@
 {
   "name": "web-csv-viewer",
-  "version": "0.0.1",
-  "description": "",
-  "main": "src/main.ts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser-based viewer for large numeric CSV files",
+  "type": "module",
   "scripts": {
-    "build": "webpack",
-    "start": "npm run build && npx http-server -o / pages",
-    "d": "git pull && npm outdated || npm update && npm run build && git status && git commit -am. && git push",
-    "gen": "ts-node generate-sample-data.ts > pages/sample.csv && ls -l pages/sample.csv"
+    "build": "bun build src/main.ts --outdir pages --target browser --minify",
+    "dev": "bun serve.ts --watch",
+    "serve": "bun serve.ts --no-build",
+    "check": "tsc --noEmit",
+    "test": "bun test",
+    "gen": "bun generate-sample-data.ts > pages/sample.csv"
   },
   "repository": {
     "type": "git",
@@ -20,9 +23,7 @@
   },
   "homepage": "https://github.com/adrianscheit/web-csv-viewer#readme",
   "devDependencies": {
-    "http-server": "14",
-    "ts-loader": "9",
-    "typescript": "5",
-    "webpack-cli": "6"
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
   }
 }

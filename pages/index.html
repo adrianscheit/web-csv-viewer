@@ -2,50 +2,45 @@
 <html lang="en">
 
 <head>
-    <link rel="icon" href="data:;base64,iVBORw0KGgo=" />
-    <meta name="description" content="GitHub pages with CSV files review tool" />
     <meta charset="utf-8" />
-    <title>CSV review tool</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="author" content="" />
-    <style>
-        canvas {
-            border: 1px #000 dotted;
-            display: block;
-        }
-    </style>
+    <meta name="description" content="Browser-based viewer for large numeric CSV files" />
+    <link rel="icon" href="data:;base64,iVBORw0KGgo=" />
+    <title>CSV Viewer</title>
+    <link rel="stylesheet" href="main.css" />
 </head>
 
 <body>
-    <p>
-        Notice:
-        This page does not use cookies.
-        This page does not save any user data.
-        This page is not any comercial page.
-        Source code is avaliable here: https://github.com/adrianscheit/web-csv-viewer
-    </p>
-    <h1>Web CSV Viewer</h1>
-    <ul>
-        <li>Encoding: ASCII, UTF-8</li>
-        <li>comma as a field separator</li>
-        <li>new line as a entry separator</li>
-        <li>first line as title</li>
-        <li>dot as decimal separator</li>
-        <li>first column as the domain for every other column</li>
-        <li><a href="?fetch=sample.csv">open sample data</a></li>
-    </ul>
-    <h2>Source</h2>
-    <form>
-        <label>Upload local file: <input type="file" required accept=".csv" /></label>
-    </form>
-    <form>
-        <label>Download file by URL: <input type="url" name="fetch" required /><input type="submit" /></label>
-    </form>
-    <h4 id="status">Status: </h4>
-    <h2>Results:</h2>
-    <div id="results"></div>
+    <header>
+        <h1>CSV Viewer</h1>
+        <p>Plot large numeric CSV files in your browser. The first column is the domain (x-axis), every other column is a series.</p>
+    </header>
 
-    <script src="main.js"></script>
+    <section class="controls" aria-label="Data source">
+        <label class="button">
+            Open CSV
+            <input id="file" type="file" accept=".csv,text/csv" />
+        </label>
+        <form id="fetch" class="fetch-form">
+            <input type="url" name="fetch" placeholder="https://example.com/data.csv" required aria-label="CSV URL" />
+            <button type="submit">Load URL</button>
+        </form>
+        <a class="button" href="?fetch=sample.csv">Sample data</a>
+    </section>
+
+    <p id="status" role="status" aria-live="polite" data-kind="info">Choose a CSV file, fetch a URL, or drop a file anywhere on this page.</p>
+
+    <section id="meta" hidden></section>
+
+    <section id="chart" hidden></section>
+
+    <footer>
+        <p>Format: comma-separated numeric data, first row is the header, dot as decimal separator, UTF-8/ASCII.
+            Runs entirely in your browser — no cookies, no uploads, no tracking.</p>
+        <p><a href="https://github.com/adrianscheit/web-csv-viewer">Source code</a></p>
+    </footer>
+
+    <script type="module" src="main.js"></script>
 </body>
 
 </html>

@@ -1,2 +1,5 @@
 /node_modules
 /pages/main.js
+/pages/main.js.map
+/pages/main.css
+*.tsbuildinfo

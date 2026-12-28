@@ -1,72 +1,140 @@
-import { Column } from "./column";
-import { Dom } from "./dom";
+import './style.css';
+import { ChartView } from './chart';
+import { parseCsv } from './csv';
+import { Dataset } from './dataset';
+import { clearMeta, elements, setStatus, showMeta } from './dom';
+import { formatBytes, nextFrame } from './util';
 
-const parseFile = async (fileContent: string): Promise<void> => {
-  await Dom.setStatus(`Parsing file...`);
+const chart = new ChartView();
+elements.chart.appendChild(chart.element);
 
-  const fields: string[][] = fileContent
-    .split(/\r\n|\n\r|\n|\r/)
-    .map((line) => line.split(','))
-    .filter((line) => line.length);
-  const columns: Column[] = fields.shift()!.map((title, index) => new Column(title, index));
-  console.log(columns);
-  const data: number[][] = fields.map((line) => line.map((field) => +parseFloat(field)));
+let requestId = 0;
 
-  Dom.addFile(fileContent.length);
-  await Dom.setStatus(`There are ${fields.length} lines and ${columns.length} columns in the loaded file. Analysing file data...`);
+const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
-  if (fields.length < 2 || columns.length < 2) {
-    Dom.setStatus('the file is too small');
-    return;
+const validate = (dataset: Dataset): void => {
+  if (dataset.columns.length < 2) {
+    throw new Error('The file needs at least two columns: the domain column and data columns.');
   }
-  for (const line of data) {
-    columns.forEach((column) => column.add(line[column.index]));
+  if (dataset.rowCount < 2) {
+    throw new Error('The file needs at least two data rows.');
   }
-  const domain: Column = columns[0];
-
-  // print consts:
-  for (const column of columns.filter((column) => column.quantity && column.isConstant())) {
-    Dom.addConstant(column);
+  if (!dataset.domain.hasData) {
+    throw new Error(`The domain column "${dataset.domain.title}" contains no numeric data.`);
   }
-
-  // draw diagram:
-  const diagramColumns = columns.filter((column) => !column.isConstant());
-  for (let i = 0; i < diagramColumns.length; ++i) {
-    await Dom.setStatus(`Drawing points ${Math.round(10 + 60 * i / diagramColumns.length)}%. Drawing ${diagramColumns[i].title}...`);
-    Dom.addDiagram(domain, diagramColumns[i], data);
-  }
-  await Dom.setStatus(`Drawind summary diagram...`);
-  Dom.addSummaryDiagram(domain, diagramColumns.slice(1), data);
-
-  await Dom.setStatus(`Done!`);
 };
 
-(async () => {
-  const params: { [key: string]: string } = Object.fromEntries(
-    window.location.search
-      .substring(1)
-      .split('&')
-      .map((keyValue) => keyValue.split('=').map((it) => window.decodeURIComponent(it)) as ([string, string]))
+const loadText = async (text: string, bytes: number, id: number): Promise<void> => {
+  setStatus('Parsing CSV…');
+  await nextFrame();
+  if (id !== requestId) return;
+
+  const started = performance.now();
+  let dataset: Dataset;
+  try {
+    dataset = new Dataset(parseCsv(text));
+    validate(dataset);
+  } catch (error) {
+    chart.clear();
+    clearMeta();
+    elements.chart.hidden = true;
+    setStatus(errorMessage(error), 'error');
+    return;
+  }
+  const elapsed = performance.now() - started;
+  showMeta(dataset, bytes, elapsed);
+
+  if (dataset.plottable.length === 0) {
+    chart.clear();
+    elements.chart.hidden = true;
+    setStatus(
+      `Loaded ${dataset.rowCount.toLocaleString()} rows, but every data column is constant — values are listed above.`,
+      'done',
+    );
+    return;
+  }
+
+  elements.chart.hidden = false;
+  setStatus('Rendering chart…');
+  await nextFrame();
+  if (id !== requestId) return;
+
+  chart.setDataset(dataset);
+  setStatus(
+    `Loaded ${dataset.rowCount.toLocaleString()} rows × ${dataset.columns.length} columns. ` +
+      'Hover to inspect values · scroll to zoom · drag to pan · double-click to reset.',
+    'done',
   );
+};
 
-  const fetchUrl = params['fetch'];
-  if (fetchUrl) {
-    (document.getElementsByName('fetch')[0] as HTMLInputElement).value = fetchUrl;
-    await Dom.setStatus(`fetching ${fetchUrl}`);
-    fetch(fetchUrl)
-      .then((response: Response) => response.text().then((content: string) => parseFile(content).catch((reason) => Dom.setStatus(`fetch text failed: ${reason}`))))
-      .catch((reason) => Dom.setStatus(`fetching failed: ${reason}`));
+const loadFile = async (file: File): Promise<void> => {
+  const id = ++requestId;
+  setStatus(`Reading ${file.name} (${formatBytes(file.size)})…`);
+  try {
+    const text = await file.text();
+    if (id !== requestId) return;
+    await loadText(text, file.size, id);
+  } catch (error) {
+    if (id !== requestId) return;
+    setStatus(`Could not read "${file.name}": ${errorMessage(error)}`, 'error');
   }
-})();
+};
 
-document.querySelector('input[type=file]')!.addEventListener('input', async (event) => {
-  const files: FileList = (event.target as any).files;
-  if (files.length === 1) {
-    Dom.setStatus(`Reading a text file of ${files[0].size}B...`);
-    const reader = new FileReader();
-    reader.onload = () => {
-      parseFile(reader.result as string);
-    };
-    reader.readAsText(files[0]);
+const loadUrl = async (url: string): Promise<void> => {
+  const id = ++requestId;
+  setStatus(`Fetching ${url}…`);
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
+    const text = await response.text();
+    if (id !== requestId) return;
+    const headerLength = Number(response.headers.get('content-length'));
+    const bytes = Number.isFinite(headerLength) && headerLength > 0 ? headerLength : text.length;
+    await loadText(text, bytes, id);
+  } catch (error) {
+    if (id !== requestId) return;
+    setStatus(`Fetch failed: ${errorMessage(error)}`, 'error');
   }
+};
+
+elements.fileInput.addEventListener('change', () => {
+  const file = elements.fileInput.files?.[0];
+  if (!file) return;
+  void loadFile(file).finally(() => {
+    elements.fileInput.value = '';
+  });
 });
+
+elements.fetchForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const url = elements.fetchInput.value.trim();
+  if (url) void loadUrl(url);
+});
+
+const hasFiles = (event: DragEvent): boolean =>
+  Array.from(event.dataTransfer?.types ?? []).includes('Files');
+
+document.addEventListener('dragover', (event) => {
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  document.body.classList.add('dropping');
+});
+
+document.addEventListener('dragleave', (event) => {
+  if (event.relatedTarget === null) document.body.classList.remove('dropping');
+});
+
+document.addEventListener('drop', (event) => {
+  document.body.classList.remove('dropping');
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  const file = event.dataTransfer?.files?.[0];
+  if (file) void loadFile(file);
+});
+
+const fetchUrl = new URLSearchParams(window.location.search).get('fetch');
+if (fetchUrl) {
+  elements.fetchInput.value = fetchUrl;
+  void loadUrl(fetchUrl);
+}
